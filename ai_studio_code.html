@@ -1,0 +1,1853 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>استوديو PDF والترجمة بالذكاء الاصطناعي (Ollama)</title>
+
+  <!-- خطوط عربية واضحة -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- مكتبات PDF و Markdown و ZIP في المتصفح -->
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --accent: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    /* رأس الصفحة والتبويبات */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--primary), var(--accent));
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 18px;
+      color: #fff;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 800;
+    }
+    .brand small {
+      display: block;
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+
+    nav.tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .tab-btn {
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 9px 16px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-family: inherit;
+      font-weight: 700;
+      font-size: 0.9rem;
+      transition: 0.2s;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--primary); }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    main {
+      max-width: 1400px;
+      margin: 24px auto;
+      padding: 0 20px 60px;
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .card h2, .card h3 {
+      margin-top: 0;
+      font-size: 1.1rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      margin-bottom: 16px;
+    }
+
+    label {
+      display: block;
+      font-weight: 600;
+      font-size: 0.88rem;
+      margin-bottom: 6px;
+      color: #cbd5e1;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="url"],
+    select,
+    textarea {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 0.92rem;
+      margin-bottom: 14px;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: flex-end;
+    }
+    .row > * { flex: 1; min-width: 160px; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 9px;
+      padding: 10px 18px;
+      font-family: inherit;
+      font-weight: 700;
+      font-size: 0.92rem;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .btn:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-success { background: var(--accent); color: #052e16; }
+    .btn-success:hover:not(:disabled) { background: #059669; color: #fff; }
+    .btn-warning { background: var(--warning); color: #1e1b4b; }
+    .btn-danger { background: var(--danger); }
+    .btn-secondary {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .btn-secondary:hover:not(:disabled) { border-color: var(--primary); }
+    .btn-sm { padding: 6px 11px; font-size: 0.82rem; }
+
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 26px;
+      text-align: center;
+      cursor: pointer;
+      background: rgba(30, 41, 59, 0.35);
+      transition: 0.2s;
+      margin-bottom: 16px;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--primary);
+      background: rgba(59, 130, 246, 0.08);
+    }
+    .dropzone input { display: none; }
+
+    .file-list {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .file-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge.ok { background: rgba(16, 185, 129, 0.15); color: #34d399; border-color: #059669; }
+    .badge.err { background: rgba(239, 68, 68, 0.15); color: #f87171; border-color: #dc2626; }
+    .badge.warn { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border-color: #d97706; }
+
+    .progress-wrap {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      height: 14px;
+      overflow: hidden;
+      margin: 10px 0;
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--primary), var(--accent));
+      transition: width 0.25s;
+    }
+
+    .log-box {
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-family: monospace;
+      font-size: 0.82rem;
+      max-height: 180px;
+      overflow-y: auto;
+      color: #cbd5e1;
+      direction: ltr;
+      text-align: left;
+    }
+
+    /* منطقة العمل والمقارنة للترجمة */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+    @media (max-width: 980px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    .pane-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .md-editor {
+      min-height: 520px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.88rem;
+      line-height: 1.6;
+      resize: vertical;
+    }
+
+    /* معاينة صفحة الكتاب بالتنسيق الأصلي */
+    .book-preview-stage {
+      background: #1e293b;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      max-height: 680px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .book-page {
+      background: #ffffff;
+      color: #111827;
+      width: 100%;
+      max-width: 794px; /* عرض A4 تقريبي */
+      min-height: 560px;
+      padding: 42px 48px;
+      border-radius: 6px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+      position: relative;
+      font-family: 'Cairo', 'Amiri', Tahoma, sans-serif;
+      line-height: 1.85;
+      overflow-wrap: break-word;
+    }
+    .book-page h1 { font-size: 1.65rem; border-bottom: 2px solid #e2e8f0; padding-bottom: 6px; margin-top: 0; color: #0f172a; }
+    .book-page h2 { font-size: 1.32rem; color: #1e293b; margin-top: 1.2em; }
+    .book-page h3 { font-size: 1.12rem; color: #334155; }
+    .book-page p { margin: 0 0 12px; text-align: justify; }
+    .book-page img {
+      display: block;
+      margin: 14px auto;
+      max-width: 100%;
+      height: auto;
+      border-radius: 4px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+    .book-page ul, .book-page ol { padding-inline-start: 24px; }
+    .book-page pre, .book-page code {
+      background: #f1f5f9;
+      padding: 2px 6px;
+      border-radius: 4px;
+      direction: ltr;
+      unicode-bidi: embed;
+    }
+    .book-page blockquote {
+      border-inline-start: 4px solid #3b82f6;
+      background: #f8fafc;
+      margin: 12px 0;
+      padding: 8px 14px;
+      color: #334155;
+    }
+    .book-page-footer {
+      margin-top: 24px;
+      padding-top: 8px;
+      border-top: 1px solid #e2e8f0;
+      font-size: 0.78rem;
+      color: #64748b;
+      text-align: center;
+    }
+
+    .thumbs-strip {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding: 8px 0;
+    }
+    .thumb-card {
+      flex: 0 0 auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px;
+      text-align: center;
+      font-size: 0.75rem;
+    }
+    .thumb-card img {
+      max-width: 110px;
+      max-height: 90px;
+      display: block;
+      margin: 0 auto 4px;
+      background: #fff;
+      border-radius: 4px;
+    }
+
+    .alert {
+      background: rgba(59, 130, 246, 0.12);
+      border: 1px solid rgba(59, 130, 246, 0.4);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 0.88rem;
+      margin-bottom: 16px;
+    }
+    .alert code {
+      background: #020617;
+      padding: 2px 6px;
+      border-radius: 4px;
+      direction: ltr;
+      display: inline-block;
+    }
+
+    /* حاوية الطباعة المخفية وتفعيل وضع الطباعة كـ PDF */
+    #print-container { display: none; }
+
+    @media print {
+      body { background: #fff !important; color: #000 !important; margin: 0; }
+      header, main { display: none !important; }
+      #print-container {
+        display: block !important;
+        width: 100%;
+      }
+      .book-page {
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        max-width: 100% !important;
+        width: 100% !important;
+        min-height: auto !important;
+        padding: 14mm 16mm !important;
+        page-break-after: always;
+        break-after: page;
+      }
+      .book-page:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      .book-page img {
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-icon">PDF</div>
+    <div>
+      <h1>استوديو PDF والترجمة بالذكاء الاصطناعي</h1>
+      <small>دمج • تقسيم • تحويل • استخراج MD والصور • ترجمة Ollama وإعادة البناء</small>
+    </div>
+  </div>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="tab-translate">🤖 ترجمة الكتب (Ollama + MD + صور)</button>
+    <button class="tab-btn" data-tab="tab-split">✂️ تقسيم PDF</button>
+    <button class="tab-btn" data-tab="tab-merge">🔗 دمج PDF</button>
+    <button class="tab-btn" data-tab="tab-convert">🔄 تحويل PDF</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ==================== التبويب 1: الترجمة بالذكاء الاصطناعي ==================== -->
+  <section id="tab-translate" class="tab-panel active">
+    <div class="grid-2">
+      <!-- إعدادات Ollama -->
+      <div class="card">
+        <h2>1. اتصال Ollama والموديل</h2>
+        <div class="row">
+          <div style="flex:2">
+            <label for="ollama-url">رابط خادم Ollama</label>
+            <input type="url" id="ollama-url" value="http://localhost:11434" />
+          </div>
+          <div style="flex:0 0 auto; margin-bottom: 14px;">
+            <button class="btn btn-secondary" id="btn-check-ollama">🔄 فحص وجلب الموديلات</button>
+          </div>
+        </div>
+
+        <div style="margin-bottom:12px;">
+          الحالة: <span id="ollama-status" class="badge warn">لم يتم الفحص بعد</span>
+        </div>
+
+        <label for="ollama-model">اختر الموديل للترجمة</label>
+        <select id="ollama-model">
+          <option value="hf.co/mradermacher/translategemma-12b-it-GGUF:Q8_0">hf.co/mradermacher/translategemma-12b-it-GGUF:Q8_0</option>
+          <option value="qwen3.5-4b-64k:latest">qwen3.5-4b-64k:latest</option>
+          <option value="hf.co/ISTA-DASLab/Qwen3.5-4B-GGUF-GSQ:Q2_K_XL">hf.co/ISTA-DASLab/Qwen3.5-4B-GGUF-GSQ:Q2_K_XL</option>
+        </select>
+
+        <div class="row">
+          <div>
+            <label for="src-lang">لغة الكتاب الأصلية</label>
+            <select id="src-lang">
+              <option value="English|en">الإنجليزية (English - en)</option>
+              <option value="French|fr">الفرنسية (French - fr)</option>
+              <option value="German|de">الألمانية (German - de)</option>
+              <option value="Spanish|es">الإسبانية (Spanish - es)</option>
+              <option value="Italian|it">الإيطالية (Italian - it)</option>
+              <option value="Russian|ru">الروسية (Russian - ru)</option>
+              <option value="Chinese|zh">الصينية (Chinese - zh)</option>
+              <option value="Japanese|ja">اليابانية (Japanese - ja)</option>
+              <option value="Turkish|tr">التركية (Turkish - tr)</option>
+              <option value="Arabic|ar">العربية (Arabic - ar)</option>
+            </select>
+          </div>
+          <div>
+            <label for="tgt-lang">اللغة المستهدفة</label>
+            <select id="tgt-lang">
+              <option value="Arabic|ar" selected>العربية (Arabic - ar)</option>
+              <option value="English|en">الإنجليزية (English - en)</option>
+              <option value="French|fr">الفرنسية (French - fr)</option>
+              <option value="German|de">الألمانية (German - de)</option>
+              <option value="Spanish|es">الإسبانية (Spanish - es)</option>
+              <option value="Turkish|tr">التركية (Turkish - tr)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label for="prompt-mode">أسلوب البرومبت</label>
+            <select id="prompt-mode">
+              <option value="auto">تلقائي حسب الموديل (موصى به)</option>
+              <option value="translategemma">قالب TranslateGemma الرسمي</option>
+              <option value="markdown_llm">برومبت Markdown للنماذج العامة (Qwen...)</option>
+            </select>
+          </div>
+          <div>
+            <label for="num-ctx">حجم السياق (num_ctx)</label>
+            <input type="number" id="num-ctx" value="8192" min="2048" max="65536" step="1024" />
+          </div>
+        </div>
+
+        <div class="alert">
+          في حال فشل الاتصال بسبب CORS، شغّل Ollama في الطرفية بالأمر:<br/>
+          <code>OLLAMA_ORIGINS="*" ollama serve</code>
+        </div>
+      </div>
+
+      <!-- رفع الكتاب واستخراجه -->
+      <div class="card">
+        <h2>2. رفع الكتاب واستخراج Markdown والصور</h2>
+        <div class="dropzone" id="tr-dropzone">
+          <input type="file" id="tr-file-input" accept="application/pdf" />
+          <div style="font-size:1.8rem;">📘</div>
+          <strong>اسحب ملف الكتاب (PDF) هنا أو اضغط للاختيار</strong>
+          <div id="tr-file-info" style="color:var(--muted); margin-top:6px; font-size:0.85rem;">لم يتم اختيار ملف</div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label for="tr-page-range">نطاق الصفحات (اتركه فارغاً لكل الكتاب)</label>
+            <input type="text" id="tr-page-range" placeholder="مثال: 1-5 أو 1,3,5-8" />
+          </div>
+          <div>
+            <label for="tr-min-img">أقل حجم للصورة المستخرجة (px)</label>
+            <input type="number" id="tr-min-img" value="32" min="10" max="300" />
+          </div>
+        </div>
+
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+          <button class="btn" id="btn-extract-book" disabled>📄 1. تحليل واستخراج MD + الصور</button>
+          <button class="btn btn-success" id="btn-start-translate" disabled>🚀 2. بدء الترجمة بالذكاء الاصطناعي</button>
+          <button class="btn btn-warning" id="btn-stop-translate" disabled>⏸️ إيقاف مؤقت</button>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; font-size:0.85rem; color:var(--muted);">
+          <span id="tr-progress-label">جاهز</span>
+          <span id="tr-progress-pct">0%</span>
+        </div>
+        <div class="progress-wrap"><div class="progress-bar" id="tr-progress-bar"></div></div>
+
+        <div class="log-box" id="tr-log">السجل جاهز...</div>
+      </div>
+    </div>
+
+    <!-- شريط الصور المستخرجة -->
+    <div class="card" id="extracted-images-card" style="display:none;">
+      <h3>🖼️ الصور المستخرجة من الصفحات (<span id="img-count">0</span> صورة)</h3>
+      <div class="thumbs-strip" id="extracted-images-strip"></div>
+    </div>
+
+    <!-- مساحة التحرير والمعاينة وإعادة الدمج -->
+    <div class="card" id="workspace-card" style="display:none;">
+      <div class="pane-header">
+        <h2 style="border:none; margin:0; padding:0;">3. تحرير ومعاينة وإعادة دمج الصفحات المترجمة</h2>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button class="btn btn-secondary btn-sm" id="btn-prev-page">◀ الصفحة السابقة</button>
+          <select id="page-selector" style="width:auto; margin:0; padding:6px 10px;"></select>
+          <button class="btn btn-secondary btn-sm" id="btn-next-page">الصفحة التالية ▶</button>
+          <button class="btn btn-secondary btn-sm" id="btn-retranslate-page">🔁 إعادة ترجمة هذه الصفحة</button>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin: 12px 0 16px; border-bottom:1px solid var(--border); padding-bottom:14px;">
+        <button class="btn btn-success" id="btn-export-pdf">🖨️ تصدير / حفظ كـ PDF نهائي (مع الصور والتنسيق)</button>
+        <button class="btn" id="btn-export-html">🌐 تحميل كتاب HTML متكامل</button>
+        <button class="btn btn-secondary" id="btn-export-zip">📦 تحميل حزمة Markdown + الصور (ZIP)</button>
+        <label style="display:inline-flex; align-items:center; gap:6px; margin:0 10px 0 0; cursor:pointer;">
+          <input type="checkbox" id="chk-preview-all" style="width:auto; margin:0;" />
+          معاينة كل الصفحات معاً
+        </label>
+      </div>
+
+      <div class="workspace">
+        <div>
+          <div class="pane-header">
+            <strong>📝 محرر Markdown المترجم (وسوم الصور محفوظة تلقائياً)</strong>
+            <button class="btn btn-secondary btn-sm" id="btn-toggle-orig-md">👁️ عرض/إخفاء النص الأصلي</button>
+          </div>
+          <textarea id="orig-md-viewer" class="md-editor" readonly style="display:none; min-height:220px; margin-bottom:12px; color:#94a3b8;"></textarea>
+          <textarea id="trans-md-editor" class="md-editor" placeholder="سيظهر النص المترجم هنا... يمكنك تعديله بحرية وستتحدث المعاينة فوراً."></textarea>
+        </div>
+
+        <div>
+          <div class="pane-header">
+            <strong>📖 المعاينة النهائية (دمج النص المترجم + الصور بالتنسيق الأصلي)</strong>
+            <span class="badge" id="page-dim-badge">—</span>
+          </div>
+          <div class="book-preview-stage" id="book-preview-stage"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== التبويب 2: تقسيم PDF ==================== -->
+  <section id="tab-split" class="tab-panel">
+    <div class="card">
+      <h2>✂️ تقسيم ملف PDF إلى أجزاء</h2>
+      <div class="dropzone" id="split-dropzone">
+        <input type="file" id="split-file-input" accept="application/pdf" />
+        <div style="font-size:1.8rem;">📄</div>
+        <strong>اختر ملف PDF لتقسيمه</strong>
+        <div id="split-file-info" style="color:var(--muted); margin-top:6px; font-size:0.85rem;">لم يتم اختيار ملف</div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="split-mode">طريقة التقسيم</label>
+          <select id="split-mode">
+            <option value="ranges">حسب نطاقات صفحات محددة (مثال: 1-5, 6-10)</option>
+            <option value="every_n">تقسيم كل N صفحات في ملف مستقل</option>
+            <option value="single_pages">كل صفحة في ملف PDF مستقل</option>
+          </select>
+        </div>
+        <div id="split-ranges-wrap">
+          <label for="split-ranges">النطاقات (افصل بفاصلة لكل ملف ناتج)</label>
+          <input type="text" id="split-ranges" placeholder="مثال: 1-3, 4-8, 9-12" />
+        </div>
+        <div id="split-n-wrap" style="display:none;">
+          <label for="split-n">عدد الصفحات في كل جزء</label>
+          <input type="number" id="split-n" value="5" min="1" />
+        </div>
+      </div>
+
+      <button class="btn btn-success" id="btn-run-split" disabled>✂️ تنفيذ التقسيم وتحميل النتيجة (ZIP / PDF)</button>
+      <div id="split-status" style="margin-top:12px; color:var(--muted);"></div>
+    </div>
+  </section>
+
+  <!-- ==================== التبويب 3: دمج PDF ==================== -->
+  <section id="tab-merge" class="tab-panel">
+    <div class="card">
+      <h2>🔗 دمج عدة ملفات PDF في ملف واحد</h2>
+      <div class="dropzone" id="merge-dropzone">
+        <input type="file" id="merge-file-input" accept="application/pdf" multiple />
+        <div style="font-size:1.8rem;">📚</div>
+        <strong>اختر عدة ملفات PDF (أو اسحبها هنا)</strong>
+        <div style="color:var(--muted); margin-top:6px; font-size:0.85rem;">يمكنك إعادة ترتيب الملفات قبل الدمج</div>
+      </div>
+
+      <ul class="file-list" id="merge-file-list"></ul>
+
+      <div style="display:flex; gap:10px;">
+        <button class="btn btn-success" id="btn-run-merge" disabled>🔗 دمج وتحميل الملف النهائي</button>
+        <button class="btn btn-secondary" id="btn-clear-merge">🗑️ مسح القائمة</button>
+      </div>
+      <div id="merge-status" style="margin-top:12px; color:var(--muted);"></div>
+    </div>
+  </section>
+
+  <!-- ==================== التبويب 4: تحويل PDF ==================== -->
+  <section id="tab-convert" class="tab-panel">
+    <div class="card">
+      <h2>🔄 تحويل PDF إلى صيغ أخرى</h2>
+      <div class="dropzone" id="conv-dropzone">
+        <input type="file" id="conv-file-input" accept="application/pdf" />
+        <div style="font-size:1.8rem;">🔄</div>
+        <strong>اختر ملف PDF للتحويل</strong>
+        <div id="conv-file-info" style="color:var(--muted); margin-top:6px; font-size:0.85rem;">لم يتم اختيار ملف</div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="conv-target">صيغة التحويل المطلوبة</label>
+          <select id="conv-target">
+            <option value="md_zip">Markdown + الصور المستخرجة (حزمة ZIP)</option>
+            <option value="images_png">صور صفحات عالية الدقة PNG (حزمة ZIP)</option>
+            <option value="images_jpg">صور صفحات JPG (حزمة ZIP)</option>
+            <option value="txt">ملف نصي خام (.txt)</option>
+            <option value="html">صفحة ويب (.html) مع الصور</option>
+          </select>
+        </div>
+        <div>
+          <label for="conv-range">نطاق الصفحات (اختياري)</label>
+          <input type="text" id="conv-range" placeholder="مثال: 1-10 (اتركه فارغاً للكل)" />
+        </div>
+        <div>
+          <label for="conv-scale">دقة تصدير الصور (Scale)</label>
+          <select id="conv-scale">
+            <option value="1.5">قياسية (1.5x)</option>
+            <option value="2" selected>عالية (2.0x)</option>
+            <option value="3">فائقة (3.0x)</option>
+          </select>
+        </div>
+      </div>
+
+      <button class="btn btn-success" id="btn-run-convert" disabled>⚡ بدء التحويل والتحميل</button>
+      <div class="progress-wrap" style="margin-top:14px;"><div class="progress-bar" id="conv-progress-bar"></div></div>
+      <div id="conv-status" style="color:var(--muted); font-size:0.9rem;"></div>
+    </div>
+  </section>
+</main>
+
+<!-- حاوية خاصة للطباعة وتصدير PDF -->
+<div id="print-container"></div>
+
+<script>
+// تهيئة Worker الخاص بـ PDF.js
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// ==================== أدوات مساعدة عامة ====================
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / 1048576).toFixed(2) + ' MB';
+}
+
+function parsePageRange(rangeStr, totalPages) {
+  if (!rangeStr || !rangeStr.trim()) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const result = new Set();
+  const parts = rangeStr.replace(/،/g, ',').split(',');
+  for (const raw of parts) {
+    const p = raw.trim();
+    if (!p) continue;
+    if (p.includes('-')) {
+      const [aStr, bStr] = p.split('-');
+      let a = Math.max(1, parseInt(aStr, 10) || 1);
+      let b = Math.min(totalPages, parseInt(bStr, 10) || totalPages);
+      if (a > b) [a, b] = [b, a];
+      for (let i = a; i <= b; i++) result.add(i);
+    } else {
+      const n = parseInt(p, 10);
+      if (n >= 1 && n <= totalPages) result.add(n);
+    }
+  }
+  return Array.from(result).sort((x, y) => x - y);
+}
+
+function parseRangeGroups(rangeStr, totalPages) {
+  const groups = [];
+  const parts = rangeStr.replace(/،/g, ',').split(',');
+  for (const raw of parts) {
+    const p = raw.trim();
+    if (!p) continue;
+    const pages = parsePageRange(p, totalPages);
+    if (pages.length) groups.push({ label: p.replace(/[^0-9-]/g, '_'), pages });
+  }
+  return groups;
+}
+
+function setupDropzone(zoneEl, inputEl, onFiles) {
+  zoneEl.addEventListener('click', () => inputEl.click());
+  zoneEl.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    zoneEl.classList.add('dragover');
+  });
+  zoneEl.addEventListener('dragleave', () => zoneEl.classList.remove('dragover'));
+  zoneEl.addEventListener('drop', (e) => {
+    e.preventDefault();
+    zoneEl.classList.remove('dragover');
+    if (e.dataTransfer.files.length) onFiles(e.dataTransfer.files);
+  });
+  inputEl.addEventListener('change', () => {
+    if (inputEl.files.length) onFiles(inputEl.files);
+    inputEl.value = '';
+  });
+}
+
+// تبديل التبويبات
+$$('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    $$('.tab-btn').forEach(b => b.classList.remove('active'));
+    $$('.tab-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    $('#' + btn.dataset.tab).classList.add('active');
+  });
+});
+
+// ==================== محرك استخراج PDF إلى Markdown + صور مع الحفاظ على الترتيب ====================
+function resolvePdfObj(objs, id, timeoutMs = 1500) {
+  return new Promise((resolve) => {
+    let done = false;
+    const timer = setTimeout(() => { if (!done) { done = true; resolve(null); } }, timeoutMs);
+    try {
+      if (objs.has && objs.has(id)) {
+        const val = objs.get(id);
+        clearTimeout(timer);
+        if (!done) { done = true; resolve(val); }
+        return;
+      }
+      objs.get(id, (data) => {
+        clearTimeout(timer);
+        if (!done) { done = true; resolve(data); }
+      });
+    } catch {
+      clearTimeout(timer);
+      if (!done) { done = true; resolve(null); }
+    }
+  });
+}
+
+function imageDataToDataUrl(imgData, flipY = false) {
+  if (!imgData || !imgData.width || !imgData.height) return null;
+  const w = imgData.width, h = imgData.height;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  if (flipY) {
+    ctx.translate(0, h);
+    ctx.scale(1, -1);
+  }
+
+  if (imgData.bitmap) {
+    ctx.drawImage(imgData.bitmap, 0, 0);
+    return canvas.toDataURL('image/png');
+  }
+
+  if (imgData.data) {
+    const src = imgData.data;
+    const totalPixels = w * h;
+    const rgba = new Uint8ClampedArray(totalPixels * 4);
+    const bpp = src.length / totalPixels;
+
+    if (bpp === 4) {
+      rgba.set(src);
+    } else if (bpp === 3) {
+      for (let i = 0, j = 0; i < src.length; i += 3, j += 4) {
+        rgba[j] = src[i]; rgba[j+1] = src[i+1]; rgba[j+2] = src[i+2]; rgba[j+3] = 255;
+      }
+    } else if (bpp === 1) {
+      for (let i = 0, j = 0; i < totalPixels; i++, j += 4) {
+        const v = src[i];
+        rgba[j] = v; rgba[j+1] = v; rgba[j+2] = v; rgba[j+3] = 255;
+      }
+    } else {
+      for (let p = 0; p < totalPixels; p++) {
+        const byteIdx = p >> 3;
+        const bitIdx = 7 - (p & 7);
+        const v = ((src[byteIdx] >> bitIdx) & 1) ? 255 : 0;
+        const j = p * 4;
+        rgba[j] = v; rgba[j+1] = v; rgba[j+2] = v; rgba[j+3] = 255;
+      }
+    }
+
+    const tmp = document.createElement('canvas');
+    tmp.width = w; tmp.height = h;
+    tmp.getContext('2d').putImageData(new ImageData(rgba, w, h), 0, 0);
+    ctx.drawImage(tmp, 0, 0);
+    return canvas.toDataURL('image/png');
+  }
+  return null;
+}
+
+function getBBoxFromCtm(ctm) {
+  const pts = [[0,0], [1,0], [0,1], [1,1]].map(([u, v]) => [
+    ctm[0]*u + ctm[2]*v + ctm[4],
+    ctm[1]*u + ctm[3]*v + ctm[5]
+  ]);
+  const xs = pts.map(p => p[0]);
+  const ys = pts.map(p => p[1]);
+  return {
+    minX: Math.min(...xs), maxX: Math.max(...xs),
+    minY: Math.min(...ys), maxY: Math.max(...ys)
+  };
+}
+
+async function extractPageStructured(pdfDoc, pageNum, minImgSize = 32) {
+  const page = await pdfDoc.getPage(pageNum);
+  const viewport = page.getViewport({ scale: 1.0 });
+
+  // 1) استخراج النصوص مع الإحداثيات وأحجام الخطوط
+  const textContent = await page.getTextContent();
+  const rawItems = textContent.items.filter(it => it.str && it.str.length > 0);
+
+  // حساب حجم الخط السائد (Body font size)
+  const sizeCounts = new Map();
+  for (const it of rawItems) {
+    const fs = Math.round(Math.hypot(it.transform[0], it.transform[1]) || Math.abs(it.transform[3]) || 10);
+    sizeCounts.set(fs, (sizeCounts.get(fs) || 0) + it.str.trim().length);
+  }
+  let bodySize = 11, maxWeight = -1;
+  for (const [sz, w] of sizeCounts.entries()) {
+    if (w > maxWeight) { maxWeight = w; bodySize = sz; }
+  }
+
+  // تجميع الكلمات في أسطر حسب الإحداثي Y
+  const lines = [];
+  for (const it of rawItems) {
+    if (!it.str.trim()) continue;
+    const x = it.transform[4];
+    const y = it.transform[5];
+    const fs = Math.hypot(it.transform[0], it.transform[1]) || Math.abs(it.transform[3]) || bodySize;
+    const w = it.width || 0;
+
+    let line = lines.find(l => Math.abs(l.y - y) <= Math.max(3, fs * 0.45));
+    if (!line) {
+      line = { y, maxFs: fs, items: [] };
+      lines.push(line);
+    }
+    line.maxFs = Math.max(line.maxFs, fs);
+    line.items.push({ str: it.str, x, w, fs });
+  }
+
+  // ترتيب الأسطر من الأعلى للأسفل (Y في PDF يتزايد للأعلى)
+  lines.sort((a, b) => b.y - a.y);
+
+  const textBlocks = lines.map(line => {
+    // ترتيب أجزاء السطر أفقياً
+    line.items.sort((a, b) => a.x - b.x);
+    let text = '';
+    let prevEnd = null;
+    for (const it of line.items) {
+      if (prevEnd !== null && (it.x - prevEnd) > it.fs * 0.22 && !text.endsWith(' ') && !it.str.startsWith(' ')) {
+        text += ' ';
+      }
+      text += it.str;
+      prevEnd = it.x + it.w;
+    }
+    text = text.trim();
+    let kind = 'p';
+    if (line.maxFs >= bodySize * 1.42) kind = 'h1';
+    else if (line.maxFs >= bodySize * 1.18) kind = 'h2';
+    else if (/^([•●▪■\-*+]|\d+[\.\)])\s+/.test(text)) kind = 'li';
+    return { type: 'line', y: line.y, fs: line.maxFs, kind, text };
+  }).filter(l => l.text.length > 0);
+
+  // 2) استخراج الصور من شجرة العمليات مع تتبع مصفوفة التحويل CTM
+  const opList = await page.getOperatorList();
+  const OPS = pdfjsLib.OPS;
+  let ctm = [1, 0, 0, 1, 0, 0];
+  const stack = [];
+  const extractedImages = [];
+  let imgCounter = 0;
+
+  for (let i = 0; i < opList.fnArray.length; i++) {
+    const fn = opList.fnArray[i];
+    const args = opList.argsArray[i];
+
+    if (fn === OPS.save) {
+      stack.push([...ctm]);
+    } else if (fn === OPS.restore) {
+      if (stack.length) ctm = stack.pop();
+    } else if (fn === OPS.transform) {
+      ctm = pdfjsLib.Util.transform(ctm, args);
+    } else if (fn === OPS.paintFormXObjectBegin) {
+      stack.push([...ctm]);
+      if (args && Array.isArray(args[0])) {
+        ctm = pdfjsLib.Util.transform(ctm, args[0]);
+      }
+    } else if (fn === OPS.paintFormXObjectEnd) {
+      if (stack.length) ctm = stack.pop();
+    } else if (
+      fn === OPS.paintImageXObject ||
+      fn === OPS.paintJpegXObject ||
+      fn === OPS.paintImageMaskXObject ||
+      fn === OPS.paintInlineImageXObject
+    ) {
+      let imgData = null;
+      if (fn === OPS.paintInlineImageXObject) {
+        imgData = args[0];
+      } else {
+        const objId = args[0];
+        const primaryStore = (typeof objId === 'string' && objId.startsWith('g_')) ? page.commonObjs : page.objs;
+        imgData = await resolvePdfObj(primaryStore, objId);
+        if (!imgData) {
+          const fallbackStore = primaryStore === page.objs ? page.commonObjs : page.objs;
+          imgData = await resolvePdfObj(fallbackStore, objId, 400);
+        }
+      }
+
+      if (imgData && imgData.width >= minImgSize && imgData.height >= minImgSize) {
+        const bbox = getBBoxFromCtm(ctm);
+        const boxW = bbox.maxX - bbox.minX;
+        const boxH = bbox.maxY - bbox.minY;
+        const pageArea = viewport.width * viewport.height;
+        const imgArea = boxW * boxH;
+
+        // تجاهل صور الخلفية الكاملة إذا كانت الصفحة تحتوي نصاً حقيقياً
+        if (imgArea > pageArea * 0.85 && textBlocks.length > 5) {
+          continue;
+        }
+
+        const flipY = ctm[3] < 0;
+        const dataUrl = imageDataToDataUrl(imgData, flipY);
+        if (dataUrl) {
+          imgCounter++;
+          const id = `img_p${pageNum}_${imgCounter}`;
+          const widthPct = Math.min(100, Math.max(12, Math.round((boxW / viewport.width) * 100)));
+          extractedImages.push({
+            type: 'img',
+            id,
+            y: bbox.maxY, // أعلى حافة للصورة لترتيبها مع النص
+            dataUrl,
+            widthPct,
+            origW: imgData.width,
+            origH: imgData.height
+          });
+        }
+      }
+    }
+  }
+
+  // 3) دمج الأسطر والصور حسب الترتيب العمودي من الأعلى للأسفل وبناء كتل Markdown
+  const timeline = [...textBlocks, ...extractedImages].sort((a, b) => b.y - a.y);
+
+  const blocks = []; // [{ type: 'md', text: '...' }, { type: 'img', id, dataUrl, widthPct }]
+  let mdBuffer = '';
+  let prevLine = null;
+
+  const flushMd = () => {
+    const cleaned = mdBuffer.trim();
+    if (cleaned) blocks.push({ type: 'md', text: cleaned });
+    mdBuffer = '';
+    prevLine = null;
+  };
+
+  for (const item of timeline) {
+    if (item.type === 'img') {
+      flushMd();
+      blocks.push(item);
+      continue;
+    }
+
+    // بناء فقرات وعناوين Markdown نظيفة
+    if (item.kind === 'h1') {
+      mdBuffer += `\n\n# ${item.text}\n\n`;
+      prevLine = item;
+    } else if (item.kind === 'h2') {
+      mdBuffer += `\n\n## ${item.text}\n\n`;
+      prevLine = item;
+    } else if (item.kind === 'li') {
+      const cleanLi = item.text.replace(/^[•●▪■*+]\s*/, '- ');
+      mdBuffer += `\n${cleanLi}`;
+      prevLine = item;
+    } else {
+      if (!prevLine || prevLine.kind === 'h1' || prevLine.kind === 'h2') {
+        mdBuffer += item.text;
+      } else {
+        const gap = prevLine.y - item.y;
+        if (gap > Math.max(prevLine.fs, item.fs) * 1.65) {
+          mdBuffer += `\n\n${item.text}`;
+        } else {
+          // دمج الكلمات المكسورة بشرطة في آخر السطر الإنجليزي
+          if (mdBuffer.endsWith('-') && /^[a-zA-Z]/.test(item.text)) {
+            mdBuffer = mdBuffer.slice(0, -1) + item.text;
+          } else {
+            mdBuffer += ' ' + item.text;
+          }
+        }
+      }
+      prevLine = item;
+    }
+  }
+  flushMd();
+
+  const fullMarkdown = blocks.map(b =>
+    b.type === 'img' ? `![صورة صفحة ${pageNum}](${b.id})` : b.text
+  ).join('\n\n');
+
+  return {
+    pageNum,
+    width: viewport.width,
+    height: viewport.height,
+    blocks,
+    images: extractedImages,
+    originalMarkdown: fullMarkdown,
+    translatedMarkdown: '',
+    isScannedHint: rawItems.length < 3 && extractedImages.length > 0
+  };
+}
+
+// ==================== القسم 1: الترجمة بالذكاء الاصطناعي (Ollama) ====================
+const trState = {
+  pdfBytes: null,
+  pdfDoc: null,
+  fileName: '',
+  pages: [],       // مصفوفة نتائج extractPageStructured
+  imagesMap: {},   // id -> { dataUrl, widthPct }
+  currentIndex: 0,
+  isTranslating: false,
+  abortCtrl: null,
+  stopRequested: false
+};
+
+function logTr(msg) {
+  const box = $('#tr-log');
+  const time = new Date().toLocaleTimeString('en-GB');
+  box.innerHTML += `<div>[${time}] ${msg}</div>`;
+  box.scrollTop = box.scrollHeight;
+}
+
+async function fetchOllamaModels() {
+  const baseUrl = $('#ollama-url').value.trim().replace(/\/+$/, '');
+  const statusEl = $('#ollama-status');
+  statusEl.className = 'badge warn';
+  statusEl.textContent = 'جاري الاتصال...';
+  try {
+    const res = await fetch(`${baseUrl}/api/tags`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const models = data.models || [];
+    const sel = $('#ollama-model');
+    sel.innerHTML = '';
+    if (!models.length) {
+      sel.innerHTML = '<option value="">لا توجد موديلات مثبتة</option>';
+      statusEl.className = 'badge warn';
+      statusEl.textContent = 'متصل (لا توجد موديلات)';
+      return;
+    }
+    // ترتيب يضع translategemma أو qwen أولاً
+    models.sort((a, b) => {
+      const score = (n) => n.includes('translategemma') ? 0 : (n.includes('qwen') ? 1 : 2);
+      return score(a.name) - score(b.name);
+    });
+    for (const m of models) {
+      const opt = document.createElement('option');
+      opt.value = m.name;
+      opt.textContent = `${m.name} (${formatBytes(m.size || 0)})`;
+      sel.appendChild(opt);
+    }
+    statusEl.className = 'badge ok';
+    statusEl.textContent = `متصل (${models.length} موديلات)`;
+    logTr(`Connected to Ollama. Loaded ${models.length} models.`);
+  } catch (err) {
+    statusEl.className = 'badge err';
+    statusEl.textContent = 'فشل الاتصال (تحقق من OLLAMA_ORIGINS="*")';
+    logTr(`Ollama connection error: ${err.message}`);
+  }
+}
+
+$('#btn-check-ollama').addEventListener('click', fetchOllamaModels);
+// محاولة فحص تلقائي عند فتح الصفحة
+fetchOllamaModels();
+
+setupDropzone($('#tr-dropzone'), $('#tr-file-input'), async (files) => {
+  const file = files[0];
+  if (!file) return;
+  trState.fileName = file.name.replace(/\.pdf$/i, '');
+  trState.pdfBytes = new Uint8Array(await file.arrayBuffer());
+  trState.pdfDoc = await pdfjsLib.getDocument({ data: trState.pdfBytes.slice() }).promise;
+  $('#tr-file-info').textContent = `${file.name} — ${trState.pdfDoc.numPages} صفحة (${formatBytes(file.size)})`;
+  $('#btn-extract-book').disabled = false;
+  logTr(`Loaded PDF: ${file.name} (${trState.pdfDoc.numPages} pages)`);
+});
+
+$('#btn-extract-book').addEventListener('click', async () => {
+  if (!trState.pdfDoc) return;
+  const pageNums = parsePageRange($('#tr-page-range').value, trState.pdfDoc.numPages);
+  const minImg = parseInt($('#tr-min-img').value, 10) || 32;
+
+  trState.pages = [];
+  trState.imagesMap = {};
+  $('#btn-extract-book').disabled = true;
+  $('#btn-start-translate').disabled = true;
+  $('#extracted-images-strip').innerHTML = '';
+
+  let totalImgs = 0;
+  for (let i = 0; i < pageNums.length; i++) {
+    const pNum = pageNums[i];
+    $('#tr-progress-label').textContent = `جاري تحليل صفحة ${pNum} (${i + 1}/${pageNums.length})...`;
+    const pct = Math.round(((i + 1) / pageNums.length) * 100);
+    $('#tr-progress-bar').style.width = pct + '%';
+    $('#tr-progress-pct').textContent = pct + '%';
+
+    const pageData = await extractPageStructured(trState.pdfDoc, pNum, minImg);
+    trState.pages.push(pageData);
+
+    for (const img of pageData.images) {
+      totalImgs++;
+      trState.imagesMap[img.id] = { dataUrl: img.dataUrl, widthPct: img.widthPct };
+      const card = document.createElement('div');
+      card.className = 'thumb-card';
+      card.innerHTML = `<img src="${img.dataUrl}" alt="${img.id}" /><div>${img.id}<br/>(${img.origW}×${img.origH})</div>`;
+      $('#extracted-images-strip').appendChild(card);
+    }
+
+    if (pageData.isScannedHint) {
+      logTr(`Warning: Page ${pNum} looks scanned (no selectable text, ${pageData.images.length} image(s)).`);
+    }
+  }
+
+  $('#img-count').textContent = totalImgs;
+  $('#extracted-images-card').style.display = totalImgs ? 'block' : 'none';
+  $('#workspace-card').style.display = 'block';
+  $('#btn-extract-book').disabled = false;
+  $('#btn-start-translate').disabled = false;
+
+  // تعبئة قائمة اختيار الصفحة
+  const sel = $('#page-selector');
+  sel.innerHTML = '';
+  trState.pages.forEach((p, idx) => {
+    const opt = document.createElement('option');
+    opt.value = idx;
+    opt.textContent = `صفحة ${p.pageNum} (${p.images.length} صور)`;
+    sel.appendChild(opt);
+  });
+  trState.currentIndex = 0;
+  renderCurrentWorkspace();
+  logTr(`Extraction complete: ${trState.pages.length} pages, ${totalImgs} images.`);
+});
+
+// تقسيم النصوص الطويلة للالتزام بسقف السياق (مثلاً 2k لـ TranslateGemma)
+function splitTextIntoChunks(text, maxChars = 2800) {
+  if (text.length <= maxChars) return [text];
+  const paragraphs = text.split(/\n{2,}/);
+  const chunks = [];
+  let cur = '';
+  for (const para of paragraphs) {
+    if ((cur + '\n\n' + para).length > maxChars && cur.trim()) {
+      chunks.push(cur.trim());
+      cur = para;
+    } else {
+      cur = cur ? cur + '\n\n' + para : para;
+    }
+  }
+  if (cur.trim()) chunks.push(cur.trim());
+  return chunks;
+}
+
+function buildOllamaMessages(text, modelName) {
+  const [srcName, srcCode] = $('#src-lang').value.split('|');
+  const [tgtName, tgtCode] = $('#tgt-lang').value.split('|');
+  let mode = $('#prompt-mode').value;
+  if (mode === 'auto') {
+    mode = modelName.toLowerCase().includes('translategemma') ? 'translategemma' : 'markdown_llm';
+  }
+
+  if (mode === 'translategemma') {
+    // القالب الرسمي المعتمد لموديلات Google TranslateGemma
+    const prompt =
+`You are a professional ${srcName} (${srcCode}) to ${tgtName} (${tgtCode}) translator. Your goal is to accurately convey the meaning and nuances of the original ${srcName} text while adhering to ${tgtName} grammar, vocabulary, and cultural sensitivities. Produce only the ${tgtName} translation, without any additional explanations or commentary, while preserving Markdown headings (#, ##) and bullet lists (-) if present. Please translate the following ${srcName} text into ${tgtName}:
+
+
+${text}`;
+    return [{ role: 'user', content: prompt }];
+  }
+
+  // قالب النماذج العامة (مثل Qwen3.5)
+  return [
+    {
+      role: 'system',
+      content: `You are an expert book translator from ${srcName} to ${tgtName}. Translate the user's Markdown text accurately and naturally into ${tgtName}. Preserve all Markdown formatting (# headings, ## subheadings, lists, bold, code blocks) strictly. Output ONLY the translated Markdown without introductions, notes, or explanations.`
+    },
+    {
+      role: 'user',
+      content: text
+    }
+  ];
+}
+
+async function callOllamaStream(messages, modelName, onToken, signal) {
+  const baseUrl = $('#ollama-url').value.trim().replace(/\/+$/, '');
+  const numCtx = parseInt($('#num-ctx').value, 10) || 8192;
+
+  const res = await fetch(`${baseUrl}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal,
+    body: JSON.stringify({
+      model: modelName,
+      messages,
+      stream: true,
+      options: {
+        temperature: 0.2,
+        num_ctx: numCtx
+      }
+    })
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Ollama API ${res.status}: ${errText}`);
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  let fullContent = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop();
+
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      try {
+        const json = JSON.parse(line);
+        if (json.message && json.message.content) {
+          fullContent += json.message.content;
+          if (onToken) onToken(fullContent);
+        }
+      } catch { /* تجاهل أسطر JSON غير المكتملة */ }
+    }
+  }
+
+  // إزالة وسوم التفكير <think>...</think> إن ظهرت مع نماذج مثل Qwen3.5
+  return fullContent.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+}
+
+async function translateSinglePage(pageObj, modelName, pageIdx) {
+  const translatedParts = [];
+  for (let bIdx = 0; bIdx < pageObj.blocks.length; bIdx++) {
+    if (trState.stopRequested) throw new Error('STOPPED');
+    const block = pageObj.blocks[bIdx];
+
+    if (block.type === 'img') {
+      // إعادة إدراج وسم الصورة كما هو في موضعه الأصلي
+      translatedParts.push(`![صورة صفحة ${pageObj.pageNum}](${block.id})`);
+      continue;
+    }
+
+    const chunks = splitTextIntoChunks(block.text, 2800);
+    const chunkResults = [];
+    for (const chunk of chunks) {
+      if (trState.stopRequested) throw new Error('STOPPED');
+      const messages = buildOllamaMessages(chunk, modelName);
+      const result = await callOllamaStream(messages, modelName, (partial) => {
+        // عرض البث الحي إذا كانت الصفحة معروضة حالياً
+        if (trState.currentIndex === pageIdx) {
+          const cleanPartial = partial.replace(/<think>[\s\S]*?<\/think>/gi, '');
+          const previewText = [...translatedParts, ...chunkResults, cleanPartial].join('\n\n');
+          pageObj.translatedMarkdown = previewText;
+          $('#trans-md-editor').value = previewText;
+          renderPreviewPane();
+        }
+      }, trState.abortCtrl.signal);
+      chunkResults.push(result);
+    }
+    translatedParts.push(chunkResults.join('\n\n'));
+  }
+
+  pageObj.translatedMarkdown = translatedParts.join('\n\n');
+  if (trState.currentIndex === pageIdx) {
+    $('#trans-md-editor').value = pageObj.translatedMarkdown;
+    renderPreviewPane();
+  }
+}
+
+async function runTranslation(onlyCurrent = false) {
+  const modelName = $('#ollama-model').value;
+  if (!modelName) {
+    alert('يرجى اختيار موديل Ollama أولاً.');
+    return;
+  }
+  trState.isTranslating = true;
+  trState.stopRequested = false;
+  trState.abortCtrl = new AbortController();
+
+  $('#btn-start-translate').disabled = true;
+  $('#btn-retranslate-page').disabled = true;
+  $('#btn-stop-translate').disabled = false;
+
+  const indices = onlyCurrent
+    ? [trState.currentIndex]
+    : trState.pages.map((_, idx) => idx);
+
+  try {
+    for (let k = 0; k < indices.length; k++) {
+      if (trState.stopRequested) break;
+      const idx = indices[k];
+      const pageObj = trState.pages[idx];
+
+      // تخطي الصفحات المترجمة مسبقاً عند الاستكمال (إلا عند إعادة ترجمة صفحة واحدة)
+      if (!onlyCurrent && pageObj.translatedMarkdown && pageObj.translatedMarkdown.trim().length > 0) {
+        continue;
+      }
+
+      trState.currentIndex = idx;
+      $('#page-selector').value = idx;
+      renderCurrentWorkspace();
+
+      $('#tr-progress-label').textContent = `جاري ترجمة صفحة ${pageObj.pageNum} (${k + 1}/${indices.length}) عبر ${modelName}...`;
+      const pct = Math.round((k / indices.length) * 100);
+      $('#tr-progress-bar').style.width = pct + '%';
+      $('#tr-progress-pct').textContent = pct + '%';
+      logTr(`Translating page ${pageObj.pageNum} with ${modelName}...`);
+
+      await translateSinglePage(pageObj, modelName, idx);
+
+      const donePct = Math.round(((k + 1) / indices.length) * 100);
+      $('#tr-progress-bar').style.width = donePct + '%';
+      $('#tr-progress-pct').textContent = donePct + '%';
+      logTr(`Completed page ${pageObj.pageNum}.`);
+    }
+    if (!trState.stopRequested) {
+      $('#tr-progress-label').textContent = 'اكتملت الترجمة والدمج بنجاح!';
+    }
+  } catch (err) {
+    if (err.name === 'AbortError' || err.message === 'STOPPED') {
+      $('#tr-progress-label').textContent = 'تم إيقاف الترجمة مؤقتاً.';
+      logTr('Translation paused by user.');
+    } else {
+      $('#tr-progress-label').textContent = 'حدث خطأ أثناء الترجمة.';
+      logTr(`Error: ${err.message}`);
+      alert('خطأ أثناء الترجمة: ' + err.message);
+    }
+  } finally {
+    trState.isTranslating = false;
+    $('#btn-start-translate').disabled = false;
+    $('#btn-retranslate-page').disabled = false;
+    $('#btn-stop-translate').disabled = true;
+  }
+}
+
+$('#btn-start-translate').addEventListener('click', () => runTranslation(false));
+$('#btn-retranslate-page').addEventListener('click', () => runTranslation(true));
+$('#btn-stop-translate').addEventListener('click', () => {
+  trState.stopRequested = true;
+  if (trState.abortCtrl) trState.abortCtrl.abort();
+});
+
+// ==================== المعاينة والتحرير وإعادة الدمج ====================
+function mdToHtmlWithRealImages(mdText) {
+  const rawHtml = marked.parse(mdText || '');
+  const doc = new DOMParser().parseFromString(rawHtml, 'text/html');
+  doc.querySelectorAll('img').forEach(img => {
+    const key = img.getAttribute('src');
+    if (trState.imagesMap[key]) {
+      img.setAttribute('src', trState.imagesMap[key].dataUrl);
+      img.style.width = trState.imagesMap[key].widthPct + '%';
+    }
+  });
+  return doc.body.innerHTML;
+}
+
+function getTargetDirection() {
+  const [, tgtCode] = $('#tgt-lang').value.split('|');
+  return ['ar', 'fa', 'he', 'ur'].includes(tgtCode) ? 'rtl' : 'ltr';
+}
+
+function buildBookPageElement(pageObj, totalCount, indexInBook) {
+  const dir = getTargetDirection();
+  const md = (pageObj.translatedMarkdown && pageObj.translatedMarkdown.trim())
+    ? pageObj.translatedMarkdown
+    : pageObj.originalMarkdown;
+
+  const div = document.createElement('div');
+  div.className = 'book-page';
+  div.setAttribute('dir', dir);
+  div.innerHTML = `
+    <div class="book-page-body">${mdToHtmlWithRealImages(md)}</div>
+    <div class="book-page-footer">صفحة ${pageObj.pageNum} (${indexInBook + 1} من ${totalCount})</div>
+  `;
+  return div;
+}
+
+function renderPreviewPane() {
+  const stage = $('#book-preview-stage');
+  stage.innerHTML = '';
+  const showAll = $('#chk-preview-all').checked;
+
+  if (showAll) {
+    trState.pages.forEach((p, idx) => {
+      stage.appendChild(buildBookPageElement(p, trState.pages.length, idx));
+    });
+  } else {
+    const p = trState.pages[trState.currentIndex];
+    if (p) stage.appendChild(buildBookPageElement(p, trState.pages.length, trState.currentIndex));
+  }
+}
+
+function renderCurrentWorkspace() {
+  const p = trState.pages[trState.currentIndex];
+  if (!p) return;
+  $('#orig-md-viewer').value = p.originalMarkdown;
+  $('#trans-md-editor').value = p.translatedMarkdown || '';
+  $('#page-dim-badge').textContent = `${Math.round(p.width)}×${Math.round(p.height)} pt | ${p.images.length} صور`;
+  renderPreviewPane();
+}
+
+$('#page-selector').addEventListener('change', (e) => {
+  trState.currentIndex = parseInt(e.target.value, 10) || 0;
+  renderCurrentWorkspace();
+});
+$('#btn-prev-page').addEventListener('click', () => {
+  if (trState.currentIndex > 0) {
+    trState.currentIndex--;
+    $('#page-selector').value = trState.currentIndex;
+    renderCurrentWorkspace();
+  }
+});
+$('#btn-next-page').addEventListener('click', () => {
+  if (trState.currentIndex < trState.pages.length - 1) {
+    trState.currentIndex++;
+    $('#page-selector').value = trState.currentIndex;
+    renderCurrentWorkspace();
+  }
+});
+$('#chk-preview-all').addEventListener('change', renderPreviewPane);
+$('#btn-toggle-orig-md').addEventListener('click', () => {
+  const el = $('#orig-md-viewer');
+  el.style.display = el.style.display === 'none' ? 'block' : 'none';
+});
+$('#trans-md-editor').addEventListener('input', (e) => {
+  const p = trState.pages[trState.currentIndex];
+  if (p) {
+    p.translatedMarkdown = e.target.value;
+    renderPreviewPane();
+  }
+});
+
+// 1. تصدير كـ PDF نهائي عبر محرك الطباعة المتجهي بالمتصفح (يدعم تشكيل العربية 100%)
+$('#btn-export-pdf').addEventListener('click', () => {
+  if (!trState.pages.length) return;
+  const container = $('#print-container');
+  container.innerHTML = '';
+  trState.pages.forEach((p, idx) => {
+    container.appendChild(buildBookPageElement(p, trState.pages.length, idx));
+  });
+  setTimeout(() => window.print(), 200);
+});
+
+// 2. تصدير كملف HTML ذاتي الاحتواء
+$('#btn-export-html').addEventListener('click', () => {
+  if (!trState.pages.length) return;
+  const dir = getTargetDirection();
+  const pagesHtml = trState.pages.map((p, idx) =>
+    buildBookPageElement(p, trState.pages.length, idx).outerHTML
+  ).join('\n');
+
+  const html = `<!DOCTYPE html>
+<html lang="${dir === 'rtl' ? 'ar' : 'en'}" dir="${dir}">
+<head>
+<meta charset="UTF-8" />
+<title>${trState.fileName || 'book'} - Translated</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
+<style>
+  body { margin:0; padding:24px; background:#e2e8f0; font-family:'Cairo', Tahoma, sans-serif; }
+  .book-page { background:#fff; max-width:820px; margin:0 auto 28px; padding:45px 52px; box-shadow:0 4px 16px rgba(0,0,0,0.12); border-radius:6px; line-height:1.85; color:#111827; }
+  .book-page h1 { border-bottom:2px solid #e2e8f0; padding-bottom:6px; }
+  .book-page p { text-align:justify; }
+  .book-page img { display:block; margin:14px auto; max-width:100%; height:auto; }
+  .book-page-footer { margin-top:24px; padding-top:8px; border-top:1px solid #e2e8f0; font-size:0.8rem; color:#64748b; text-align:center; }
+  @media print { body { background:#fff; padding:0; } .book-page { box-shadow:none; margin:0; max-width:100%; page-break-after:always; } }
+</style>
+</head>
+<body>${pagesHtml}</body>
+</html>`;
+  downloadBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), `${trState.fileName || 'book'}_translated.html`);
+});
+
+// 3. تصدير حزمة ZIP (Markdown + مجلد الصور)
+$('#btn-export-zip').addEventListener('click', async () => {
+  if (!trState.pages.length) return;
+  const zip = new JSZip();
+  const imgFolder = zip.folder('images');
+  const pagesFolder = zip.folder('pages');
+
+  for (const [id, info] of Object.entries(trState.imagesMap)) {
+    const base64 = info.dataUrl.split(',')[1];
+    imgFolder.file(`${id}.png`, base64, { base64: true });
+  }
+
+  const rewriteImgPaths = (md) => md.replace(/\]\((img_p\d+_\d+)\)/g, '](images/$1.png)');
+
+  const fullTrans = trState.pages.map(p => {
+    const body = rewriteImgPaths(p.translatedMarkdown || p.originalMarkdown);
+    pagesFolder.file(`page_${p.pageNum}_translated.md`, body);
+    pagesFolder.file(`page_${p.pageNum}_original.md`, rewriteImgPaths(p.originalMarkdown));
+    return `<!-- Page ${p.pageNum} -->\n\n${body}`;
+  }).join('\n\n---\n\n');
+
+  const fullOrig = trState.pages.map(p =>
+    `<!-- Page ${p.pageNum} -->\n\n${rewriteImgPaths(p.originalMarkdown)}`
+  ).join('\n\n---\n\n');
+
+  zip.file('book_translated.md', fullTrans);
+  zip.file('book_original.md', fullOrig);
+
+  const blob = await zip.generateAsync({ type: 'blob' });
+  downloadBlob(blob, `${trState.fileName || 'book'}_markdown_images.zip`);
+});
+
+// ==================== القسم 2: تقسيم PDF ====================
+const splitState = { bytes: null, name: '', totalPages: 0 };
+
+$('#split-mode').addEventListener('change', (e) => {
+  $('#split-ranges-wrap').style.display = e.target.value === 'ranges' ? 'block' : 'none';
+  $('#split-n-wrap').style.display = e.target.value === 'every_n' ? 'block' : 'none';
+});
+
+setupDropzone($('#split-dropzone'), $('#split-file-input'), async (files) => {
+  const f = files[0];
+  if (!f) return;
+  splitState.name = f.name.replace(/\.pdf$/i, '');
+  splitState.bytes = new Uint8Array(await f.arrayBuffer());
+  const doc = await PDFLib.PDFDocument.load(splitState.bytes, { ignoreEncryption: true });
+  splitState.totalPages = doc.getPageCount();
+  $('#split-file-info').textContent = `${f.name} — ${splitState.totalPages} صفحة (${formatBytes(f.size)})`;
+  $('#btn-run-split').disabled = false;
+});
+
+$('#btn-run-split').addEventListener('click', async () => {
+  if (!splitState.bytes) return;
+  $('#split-status').textContent = 'جاري التقسيم...';
+  const srcDoc = await PDFLib.PDFDocument.load(splitState.bytes, { ignoreEncryption: true });
+  const total = srcDoc.getPageCount();
+  const mode = $('#split-mode').value;
+  let groups = [];
+
+  if (mode === 'ranges') {
+    groups = parseRangeGroups($('#split-ranges').value, total);
+    if (!groups.length) { alert('يرجى إدخال نطاق صفحات صحيح مثل 1-3, 4-6'); return; }
+  } else if (mode === 'every_n') {
+    const n = Math.max(1, parseInt($('#split-n').value, 10) || 5);
+    for (let i = 1; i <= total; i += n) {
+      const end = Math.min(total, i + n - 1);
+      const pages = [];
+      for (let p = i; p <= end; p++) pages.push(p);
+      groups.push({ label: `${i}-${end}`, pages });
+    }
+  } else {
+    for (let i = 1; i <= total; i++) {
+      groups.push({ label: `page_${i}`, pages: [i] });
+    }
+  }
+
+  if (groups.length === 1) {
+    const outDoc = await PDFLib.PDFDocument.create();
+    const copied = await outDoc.copyPages(srcDoc, groups[0].pages.map(p => p - 1));
+    copied.forEach(p => outDoc.addPage(p));
+    const bytes = await outDoc.save();
+    downloadBlob(new Blob([bytes], { type: 'application/pdf' }), `${splitState.name}_${groups[0].label}.pdf`);
+  } else {
+    const zip = new JSZip();
+    for (const g of groups) {
+      const outDoc = await PDFLib.PDFDocument.create();
+      const copied = await outDoc.copyPages(srcDoc, g.pages.map(p => p - 1));
+      copied.forEach(p => outDoc.addPage(p));
+      const bytes = await outDoc.save();
+      zip.file(`${splitState.name}_${g.label}.pdf`, bytes);
+    }
+    const zipBlob = await zip.generateAsync({ type: 'blob' });
+    downloadBlob(zipBlob, `${splitState.name}_split.zip`);
+  }
+  $('#split-status').textContent = `تم إنشاء ${groups.length} ملف(ات) بنجاح!`;
+});
+
+// ==================== القسم 3: دمج PDF ====================
+const mergeFiles = []; // [{ name, size, pages, bytes }]
+
+function renderMergeList() {
+  const ul = $('#merge-file-list');
+  ul.innerHTML = '';
+  mergeFiles.forEach((f, idx) => {
+    const li = document.createElement('li');
+    li.className = 'file-item';
+    li.innerHTML = `
+      <div><strong>${idx + 1}. ${f.name}</strong> <span class="badge">${f.pages} صفحة • ${formatBytes(f.size)}</span></div>
+      <div style="display:flex; gap:6px;">
+        <button class="btn btn-secondary btn-sm" onclick="moveMerge(${idx}, -1)">▲</button>
+        <button class="btn btn-secondary btn-sm" onclick="moveMerge(${idx}, 1)">▼</button>
+        <button class="btn btn-danger btn-sm" onclick="removeMerge(${idx})">✕</button>
+      </div>
+    `;
+    ul.appendChild(li);
+  });
+  $('#btn-run-merge').disabled = mergeFiles.length < 2;
+}
+
+window.moveMerge = (idx, dir) => {
+  const next = idx + dir;
+  if (next < 0 || next >= mergeFiles.length) return;
+  [mergeFiles[idx], mergeFiles[next]] = [mergeFiles[next], mergeFiles[idx]];
+  renderMergeList();
+};
+window.removeMerge = (idx) => {
+  mergeFiles.splice(idx, 1);
+  renderMergeList();
+};
+
+setupDropzone($('#merge-dropzone'), $('#merge-file-input'), async (files) => {
+  for (const f of files) {
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    const doc = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
+    mergeFiles.push({ name: f.name, size: f.size, pages: doc.getPageCount(), bytes });
+  }
+  renderMergeList();
+});
+
+$('#btn-clear-merge').addEventListener('click', () => {
+  mergeFiles.length = 0;
+  renderMergeList();
+});
+
+$('#btn-run-merge').addEventListener('click', async () => {
+  if (mergeFiles.length < 2) return;
+  $('#merge-status').textContent = 'جاري الدمج...';
+  const merged = await PDFLib.PDFDocument.create();
+  for (const f of mergeFiles) {
+    const src = await PDFLib.PDFDocument.load(f.bytes, { ignoreEncryption: true });
+    const copied = await merged.copyPages(src, src.getPageIndices());
+    copied.forEach(p => merged.addPage(p));
+  }
+  const bytes = await merged.save();
+  downloadBlob(new Blob([bytes], { type: 'application/pdf' }), 'merged_document.pdf');
+  $('#merge-status').textContent = `تم دمج ${mergeFiles.length} ملفات بنجاح!`;
+});
+
+// ==================== القسم 4: تحويل PDF ====================
+const convState = { bytes: null, pdfDoc: null, name: '' };
+
+setupDropzone($('#conv-dropzone'), $('#conv-file-input'), async (files) => {
+  const f = files[0];
+  if (!f) return;
+  convState.name = f.name.replace(/\.pdf$/i, '');
+  convState.bytes = new Uint8Array(await f.arrayBuffer());
+  convState.pdfDoc = await pdfjsLib.getDocument({ data: convState.bytes.slice() }).promise;
+  $('#conv-file-info').textContent = `${f.name} — ${convState.pdfDoc.numPages} صفحة (${formatBytes(f.size)})`;
+  $('#btn-run-convert').disabled = false;
+});
+
+$('#btn-run-convert').addEventListener('click', async () => {
+  if (!convState.pdfDoc) return;
+  const target = $('#conv-target').value;
+  const pageNums = parsePageRange($('#conv-range').value, convState.pdfDoc.numPages);
+  const scale = parseFloat($('#conv-scale').value) || 2;
+  $('#btn-run-convert').disabled = true;
+
+  try {
+    if (target === 'images_png' || target === 'images_jpg') {
+      const zip = new JSZip();
+      const isJpg = target === 'images_jpg';
+      const mime = isJpg ? 'image/jpeg' : 'image/png';
+      const ext = isJpg ? 'jpg' : 'png';
+
+      for (let i = 0; i < pageNums.length; i++) {
+        const pNum = pageNums[i];
+        const page = await convState.pdfDoc.getPage(pNum);
+        const vp = page.getViewport({ scale });
+        const canvas = document.createElement('canvas');
+        canvas.width = vp.width;
+        canvas.height = vp.height;
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+        const blob = await new Promise(res => canvas.toBlob(res, mime, 0.92));
+        zip.file(`page_${String(pNum).padStart(4, '0')}.${ext}`, blob);
+
+        const pct = Math.round(((i + 1) / pageNums.length) * 100);
+        $('#conv-progress-bar').style.width = pct + '%';
+        $('#conv-status').textContent = `جاري تصدير صفحة ${pNum} (${i + 1}/${pageNums.length})`;
+      }
+      const zBlob = await zip.generateAsync({ type: 'blob' });
+      downloadBlob(zBlob, `${convState.name}_pages_${ext}.zip`);
+    } else if (target === 'txt') {
+      let fullTxt = '';
+      for (let i = 0; i < pageNums.length; i++) {
+        const pNum = pageNums[i];
+        const page = await convState.pdfDoc.getPage(pNum);
+        const tc = await page.getTextContent();
+        fullTxt += `--- Page ${pNum} ---\n` + tc.items.map(x => x.str).join(' ') + '\n\n';
+        $('#conv-progress-bar').style.width = Math.round(((i + 1) / pageNums.length) * 100) + '%';
+      }
+      downloadBlob(new Blob([fullTxt], { type: 'text/plain;charset=utf-8' }), `${convState.name}.txt`);
+    } else {
+      // md_zip أو html
+      const zip = new JSZip();
+      const imgFolder = zip.folder('images');
+      const allPages = [];
+      const imgMap = {};
+
+      for (let i = 0; i < pageNums.length; i++) {
+        const pNum = pageNums[i];
+        const pData = await extractPageStructured(convState.pdfDoc, pNum, 28);
+        allPages.push(pData);
+        for (const im of pData.images) {
+          imgMap[im.id] = im;
+          imgFolder.file(`${im.id}.png`, im.dataUrl.split(',')[1], { base64: true });
+        }
+        $('#conv-progress-bar').style.width = Math.round(((i + 1) / pageNums.length) * 100) + '%';
+        $('#conv-status').textContent = `جاري تحويل صفحة ${pNum}...`;
+      }
+
+      if (target === 'md_zip') {
+        const mdAll = allPages.map(p =>
+          `<!-- Page ${p.pageNum} -->\n\n` + p.originalMarkdown.replace(/\]\((img_p\d+_\d+)\)/g, '](images/$1.png)')
+        ).join('\n\n---\n\n');
+        zip.file(`${convState.name}.md`, mdAll);
+        downloadBlob(await zip.generateAsync({ type: 'blob' }), `${convState.name}_markdown.zip`);
+      } else {
+        const htmlPages = allPages.map(p => {
+          const raw = marked.parse(p.originalMarkdown);
+          const doc = new DOMParser().parseFromString(raw, 'text/html');
+          doc.querySelectorAll('img').forEach(im => {
+            const k = im.getAttribute('src');
+            if (imgMap[k]) {
+              im.setAttribute('src', imgMap[k].dataUrl);
+              im.style.width = imgMap[k].widthPct + '%';
+            }
+          });
+          return `<div class="page">${doc.body.innerHTML}<hr/><small>Page ${p.pageNum}</small></div>`;
+        }).join('\n');
+        const htmlDoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${convState.name}</title><style>body{font-family:system-ui,sans-serif;background:#f1f5f9;padding:24px}.page{background:#fff;max-width:820px;margin:0 auto 24px;padding:40px;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.08)}img{display:block;margin:12px auto;max-width:100%}</style></head><body>${htmlPages}</body></html>`;
+        downloadBlob(new Blob([htmlDoc], { type: 'text/html;charset=utf-8' }), `${convState.name}.html`);
+      }
+    }
+    $('#conv-status').textContent = 'تم التحويل والتحميل بنجاح!';
+  } finally {
+    $('#btn-run-convert').disabled = false;
+  }
+});
+</script>
+</body>
+</html>
